@@ -16,7 +16,8 @@ import pandas as pd
 from rota_economica.previsao.dados import exemplos
 from rota_economica.previsao.modelos import em_reais
 
-MARGEM_PROMOCAO = 0.02  # o desafiante precisa errar pelo menos 2% menos que o campeão
+MARGEM_PROMOCAO = 0.02  # o desafiante precisa errar pelo menos 2% menos que o campeão e a base
+FAIXA_COBERTURA = (0.70, 0.90)  # o intervalo de 80% precisa acertar algo perto de 80%
 
 
 def backtest(
@@ -84,12 +85,23 @@ class Decisao:
 
 
 def decidir(desafiante: Metricas, campeao: Metricas | None, ingenuo: Metricas) -> Decisao:
-    """Promove o desafiante só se ele bater a base ingênua e o campeão atual com margem."""
-    if desafiante.mae >= ingenuo.mae:
-        return Decisao(False, f"não bate a base ingênua (MAE {desafiante.mae:.4f} ≥ "
-                              f"{ingenuo.mae:.4f})")  # fmt: skip
+    """Promove o desafiante só se ele valer a complexidade que traz.
+
+    Contra a base ingênua, ele precisa da mesma margem exigida contra o campeão: um modelo de
+    árvores só se paga se errar pelo menos 2% menos que repetir o preço de hoje. E o intervalo
+    precisa ser calibrado, porque é nele que está o ganho maior do modelo (ver o README).
+    """
+    limite_base = ingenuo.mae * (1 - MARGEM_PROMOCAO)
+    if desafiante.mae > limite_base:
+        return Decisao(False, f"não bate a base ingênua em {MARGEM_PROMOCAO:.0%} "
+                              f"(MAE {desafiante.mae:.4f} > {limite_base:.4f})")  # fmt: skip
+    minimo, maximo = FAIXA_COBERTURA
+    if not minimo <= desafiante.cobertura <= maximo:
+        faixa = f"{minimo:.0%} a {maximo:.0%}"
+        return Decisao(False, f"intervalo de 80% descalibrado (acerta "
+                              f"{desafiante.cobertura:.0%}, fora de {faixa})")  # fmt: skip
     if campeao is None:
-        return Decisao(True, "primeiro modelo, e bate a base ingênua")
+        return Decisao(True, "primeiro modelo, bate a base ingênua e tem intervalo calibrado")
     limite = campeao.mae * (1 - MARGEM_PROMOCAO)
     if desafiante.mae > limite:
         return Decisao(False, f"não melhora o campeão em {MARGEM_PROMOCAO:.0%} "

@@ -88,12 +88,21 @@ def test_backtest_sem_vazamento_e_gradiente_aprende_a_tendencia():
 
 def test_regras_de_promocao():
     M = avaliacao.Metricas
-    ingenuo = M(0.10, 0.02, 0.8, 100)
-    assert not avaliacao.decidir(M(0.11, 0, 0, 1), None, ingenuo).promover
-    assert avaliacao.decidir(M(0.08, 0, 0, 1), None, ingenuo).promover
-    assert not avaliacao.decidir(M(0.079, 0, 0, 1), M(0.08, 0, 0, 1), ingenuo).promover  # < 2%
-    d = avaliacao.decidir(M(0.07, 0, 0, 1), M(0.08, 0, 0, 1), ingenuo)
+    ingenuo = M(0.10, 0.02, 0.68, 100)
+    assert not avaliacao.decidir(M(0.11, 0, 0.8, 1), None, ingenuo).promover
+    # Bater a base por menos de 2% não paga a complexidade.
+    assert not avaliacao.decidir(M(0.099, 0, 0.8, 1), None, ingenuo).promover
+    assert avaliacao.decidir(M(0.08, 0, 0.8, 1), None, ingenuo).promover
+    # Intervalo descalibrado barra, mesmo com erro menor.
+    d = avaliacao.decidir(M(0.08, 0, 0.6, 1), None, ingenuo)
+    assert not d.promover and "descalibrado" in d.motivo
+    assert not avaliacao.decidir(M(0.08, 0, 0.95, 1), None, ingenuo).promover
+    assert not avaliacao.decidir(M(0.079, 0, 0.8, 1), M(0.08, 0, 0.8, 1), ingenuo).promover  # < 2%
+    d = avaliacao.decidir(M(0.07, 0, 0.8, 1), M(0.08, 0, 0.8, 1), ingenuo)
     assert d.promover and "0.0700" in d.motivo
+    # O gradiente real (backtest de 2026-11-15) continua passando.
+    real = avaliacao.decidir(M(0.1458, 0, 0.804, 1), None, M(0.1489, 0, 0.682, 1))
+    assert real.promover
 
 
 def test_monitor_confere_e_alerta():

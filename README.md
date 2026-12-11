@@ -23,6 +23,36 @@ A versão em produção usa o que acontece no resto do país, porque um reajuste
 semanas diferentes, e árvores rasas e regularizadas. O ganho no erro é modesto (2%); o ganho real
 está no intervalo, que diz com honestidade onde o preço deve ficar.
 
+### Vale a complexidade?
+
+Um modelo de árvores pode ganhar por pouco e custar caro de manter. Para saber se ele se paga, o
+gradiente enfrentou desafiantes simples no mesmo backtest de produção (52 semanas, retreino a cada 4):
+
+| Modelo | Erro médio por litro | Erra menos que a base | Intervalo de 80% acerta | Tempo do backtest |
+|---|---|---|---|---|
+| Base ingênua (produção) | R$ 0,1489 | +0,0% | 68% | 3 s |
+| Base ingênua, intervalo dos últimos 2 anos | R$ 0,1489 | +0,0% | 70% | 2 s |
+| Regressão linear, 6 variáveis | R$ 0,1560 | -4,7% | 69% | 2 s |
+| Regressão linear de quantil, 6 variáveis | R$ 0,1464 | +1,7% | 81% | 374 s |
+| Gradiente (produção) | R$ 0,1458 | +2,1% | 80% | 40 s |
+
+O que a tabela mostra:
+
+- **Quem faz o trabalho são as variáveis e o tipo de perda, não as árvores.** Uma regressão linear
+  com só 6 variáveis (a variação do estado e a do país), treinada para quantis, chega a menos de
+  R$ 0,001/L do gradiente e tem o intervalo tão calibrado quanto o dele.
+- **A mesma regressão, treinada para a média, perde até para a base ingênua.** Os reajustes em degrau
+  puxam a média; o erro médio premia quem mira a mediana.
+- **Só recalcular o intervalo da base não basta:** com os últimos 2 anos, ele sobe de 68% para 70%,
+  longe dos 80% prometidos.
+- **O gradiente continua em produção por motivo prático:** treina em segundos com todas as linhas,
+  enquanto a linear de quantil exata precisa de uma amostra e leva quase 10 vezes mais. Se um dia ele
+  ficar difícil de manter, a linear de quantil é a substituta pronta, com 7 coeficientes legíveis.
+
+Por isso a regra de promoção exige o mesmo que a tabela: errar pelo menos 2% menos que a base
+ingênua (e não só um pouco menos) e ter o intervalo de 80% acertando entre 70% e 90%. Para refazer a
+tabela com os dados mais novos: `python scripts/comparar_modelos.py`.
+
 ## Como funciona
 
 ```mermaid
@@ -46,7 +76,7 @@ Um job semanal do Databricks, toda terça às 9h, faz tudo em quatro etapas: `co
 |---|---|
 | Coleta | A ANP não tem API: o coletor lê a página, classifica os links (os nomes mudam sem aviso), confere o tamanho de cada download e continua de onde a conexão caiu. Só baixa o que mudou |
 | Camadas | Silver arquivo por arquivo, só do que mudou; gold refeita com checagens (semana com poucos postos, preço fora da faixa) que param o job |
-| Previsão | Backtest com origem móvel; o modelo novo só vira campeão se bater a base ingênua e o campeão atual por 2%; previsão em lote das próximas 4 semanas |
+| Previsão | Backtest com origem móvel; o modelo novo só vira campeão se bater a base ingênua e o campeão atual por 2% e tiver o intervalo calibrado; previsão em lote das próximas 4 semanas |
 | Monitoramento | Compara o que foi previsto com o preço real e falha o job se o erro recente passar de 1,5 vez o do backtest |
 | Site | Lê agregados exportados (não depende do Databricks no ar), traça a rota pelo OSRM com um segundo servidor de reserva e otimiza o abastecimento |
 
